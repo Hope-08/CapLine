@@ -60,10 +60,12 @@ export const DEFAULT_CUSTOM: CustomSettings = {
   amount: 500,
   unit: 'KB',
   format: 'image/jpeg',
-  sizeMode: 'maxEdge',
+  sizeMode: 'original',
   maxEdge: 1600,
+  maxWidth: 1200,
   width: 1080,
   height: 1440,
+  exactFit: 'crop',
 };
 
 export const DEFAULT_SELECTION: RuleSelection = {
@@ -71,7 +73,7 @@ export const DEFAULT_SELECTION: RuleSelection = {
   kaobianMode: 'crop',
   custom: DEFAULT_CUSTOM,
   autoScale: true,
-  stripExif: true,
+  stripExif: false,
 };
 
 export function getPreset(id: Preset['id']): Preset {
@@ -92,11 +94,19 @@ export function buildRule(selection: RuleSelection): CompressRule {
         ? ({ mode: 'original' } as const)
         : custom.sizeMode === 'maxEdge'
           ? ({ mode: 'maxEdge', maxEdge: Math.max(16, Math.round(custom.maxEdge)) } as const)
-          : ({
-              mode: 'exact',
-              width: Math.max(16, Math.round(custom.width)),
-              height: Math.max(16, Math.round(custom.height)),
-            } as const);
+          : custom.sizeMode === 'maxWidth'
+            ? ({ mode: 'maxWidth', maxWidth: Math.max(16, Math.round(custom.maxWidth)) } as const)
+            : custom.exactFit === 'fit'
+              ? ({
+                  mode: 'fit',
+                  width: Math.max(16, Math.round(custom.width)),
+                  height: Math.max(16, Math.round(custom.height)),
+                } as const)
+              : ({
+                  mode: 'exact',
+                  width: Math.max(16, Math.round(custom.width)),
+                  height: Math.max(16, Math.round(custom.height)),
+                } as const);
     rule = {
       targetBytes,
       format: custom.format,

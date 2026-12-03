@@ -368,6 +368,58 @@ def main() -> int:
                 and page.get_by_text("清除拍摄信息 (EXIF)", exact=True).count() == 1,
                 "开关仅保留干净名称",
             )
+            exif_switch = page.locator('button.switch[aria-label="清除拍摄信息 (EXIF)"]')
+            auto_scale_switch = page.locator('button.switch[aria-label="超限自动缩小尺寸"]')
+            check(
+                exif_switch.get_attribute("aria-checked") == "false",
+                "清除拍摄信息 (EXIF) 首屏默认关闭",
+                str(exif_switch.get_attribute("aria-checked")),
+            )
+            check(
+                auto_scale_switch.get_attribute("aria-checked") == "true",
+                "超限自动缩小尺寸首屏默认开启",
+                str(auto_scale_switch.get_attribute("aria-checked")),
+            )
+
+            scenario_text = page.locator(".preset-scenario").inner_text().strip()
+            check(
+                "国考" in scenario_text and "教资" in scenario_text,
+                "选中预设时展示一行实用使用场景",
+                scenario_text,
+            )
+            toggle_descs = page.locator(".toggle-desc").all_inner_texts()
+            check(
+                len(toggle_descs) == 2
+                and "按比例缩小宽高" in toggle_descs[0]
+                and "相机信息" in toggle_descs[1],
+                "两个开关各保留一行实用副标题",
+                " / ".join(toggle_descs),
+            )
+
+            recompress_button = page.locator(".preset-panel .button.full-width")
+            button_box = recompress_button.bounding_box()
+            panel_box = page.locator(".preset-panel").bounding_box()
+            toggle_box = page.locator(".preset-panel .toggle-group").bounding_box()
+            margins = recompress_button.evaluate(
+                "el => { const s = getComputedStyle(el); return [s.marginTop, s.marginBottom]; }"
+            )
+            check(
+                margins[0] == margins[1],
+                "重新压缩按钮上下外边距对称",
+                str(margins),
+            )
+            if button_box and panel_box and toggle_box:
+                top_gap = button_box["y"] - (toggle_box["y"] + toggle_box["height"])
+                bottom_gap = panel_box["y"] + panel_box["height"] - (
+                    button_box["y"] + button_box["height"]
+                )
+                check(
+                    abs(top_gap - bottom_gap) <= 1,
+                    "重新压缩按钮在面板底部上下留白对称",
+                    f"上 {top_gap:.1f}px / 下 {bottom_gap:.1f}px",
+                )
+            else:
+                check(False, "重新压缩按钮几何位置可测量")
 
             canvas = page.locator("[data-testid=dropzone]")
             check(canvas.is_visible(), "无图时主拖放画布可见")
@@ -543,6 +595,12 @@ def main() -> int:
             # ----------------------------------------------------------
             print("\n[3] 政务 ≤500KB / 最长边 ≤1600")
             page.click("[data-preset=zhengwu]")
+            scenario_text = page.locator(".preset-scenario").inner_text().strip()
+            check(
+                "医保" in scenario_text and "学信网" in scenario_text,
+                "切换到政务预设后场景说明同步更新",
+                scenario_text,
+            )
             page.get_by_role("button", name=re.compile("重新压缩")).click()
             page.wait_for_function(
                 """(name) => {
@@ -716,6 +774,20 @@ def main() -> int:
             print("\n[5b] 自定义 PNG 调色板量化（真实 upng-js）")
             gradient_path = build_gradient_fixture(TMP)
             page.click("[data-preset=custom]")
+            check(
+                page.locator(".preset-scenario").inner_text().strip() == "按指定上限与尺寸压缩",
+                "自定义模式展示简短尺寸说明",
+            )
+            size_mode_value = page.locator("[data-testid=custom-size-mode]").input_value()
+            check(
+                size_mode_value == "original",
+                "切换到自定义卡线时尺寸策略默认保持原尺寸",
+                size_mode_value,
+            )
+            check(
+                page.locator("[data-testid=custom-max-edge]").count() == 0,
+                "保持原尺寸时不显示最长边输入框",
+            )
             page.fill("[data-testid=custom-amount]", "25")
             page.select_option("[data-testid=custom-format]", "image/png")
             page.wait_for_timeout(200)
@@ -752,6 +824,89 @@ def main() -> int:
                 check(image.format == "PNG", "下载成品为真实 PNG", str(image.format))
                 check(image.size == (1000, 800), "下载 PNG 尺寸 1000 × 800", str(image.size))
                 check(png_out.stat().st_size <= 25 * KB, "下载 PNG 体积 ≤ 25 KB")
+
+            # ----------------------------------------------------------
+            print("\n[5c] 自定义尺寸：限制最大宽度 / 指定宽高 × 框内等比")
+            page.select_option("[data-testid=custom-size-mode]", "maxWidth")
+            check(
+                page.locator("[data-testid=custom-max-width]").is_visible(),
+                "选择限制最大宽度后显示最大宽度输入框",
+            )
+            page.fill("[data-testid=custom-max-width]", "1000")
+            page.fill("[data-testid=custom-amount]", "1")
+            page.select_option("[data-testid=custom-unit]", "MB")
+            page.select_option("[data-testid=custom-format]", "image/jpeg")
+            page.get_by_role("button", name=re.compile("重新压缩")).click()
+            page.wait_for_function(
+                """(name) => {
+                    const card = [...document.querySelectorAll('[data-testid=result-card]')]
+                        .find((el) => el.dataset.originalName === name);
+                    return Boolean(card) && card.dataset.width === '1000'
+                        && card.dataset.height === '750'
+                        && ['ok','ok_low_quality','over_limit','passthrough']
+                            .includes(card.dataset.status);
+                }""",
+                arg="big_photo.jpg",
+                timeout=120000,
+            )
+            max_width_data = card_data(jpeg_card)
+            check(
+                max_width_data["width"] == "1000" and max_width_data["height"] == "750",
+                "限制最大宽度按比例输出 1000 × 750",
+                f"{max_width_data['width']}x{max_width_data['height']}",
+            )
+            check(
+                int(max_width_data["bytes"]) <= 1 * MB,
+                "限制最大宽度成品 ≤ 1 MB",
+                max_width_data["bytes"],
+            )
+
+            page.select_option("[data-testid=custom-size-mode]", "exact")
+            check(
+                page.locator("[data-testid=custom-width]").is_visible()
+                and page.locator("[data-testid=custom-height]").is_visible(),
+                "指定宽高显示宽 / 高输入框",
+            )
+            page.fill("[data-testid=custom-width]", "500")
+            page.fill("[data-testid=custom-height]", "500")
+            check(
+                page.locator("[data-testid=custom-fit-crop]").get_attribute("aria-pressed")
+                == "true",
+                "指定宽高默认使用居中裁切",
+            )
+            page.click("[data-testid=custom-fit-contain]")
+            check(
+                page.locator("[data-testid=custom-fit-contain]").get_attribute("aria-pressed")
+                == "true"
+                and page.locator("[data-testid=custom-fit-crop]").get_attribute("aria-pressed")
+                == "false",
+                "可在居中裁切与框内等比之间切换",
+            )
+            page.get_by_role("button", name=re.compile("重新压缩")).click()
+            page.wait_for_function(
+                """(name) => {
+                    const card = [...document.querySelectorAll('[data-testid=result-card]')]
+                        .find((el) => el.dataset.originalName === name);
+                    return Boolean(card) && card.dataset.width === '500'
+                        && card.dataset.height === '375'
+                        && ['ok','ok_low_quality','over_limit','passthrough']
+                            .includes(card.dataset.status);
+                }""",
+                arg="big_photo.jpg",
+                timeout=120000,
+            )
+            fit_data = card_data(jpeg_card)
+            check(
+                fit_data["width"] == "500" and fit_data["height"] == "375",
+                "框内等比保留原比例输出 500 × 375（不裁切）",
+                f"{fit_data['width']}x{fit_data['height']}",
+            )
+            page.wait_for_function(
+                """() => [...document.querySelectorAll('[data-testid=result-card]')]
+                    .every((el) => ['ok','ok_low_quality','passthrough','over_limit']
+                        .includes(el.dataset.status))""",
+                timeout=180000,
+            )
 
             # ----------------------------------------------------------
             print("\n[6] CompareDialog 原生对话框 / 滑块 / 200% 放大")

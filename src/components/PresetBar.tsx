@@ -12,14 +12,18 @@ interface PresetBarProps {
 
 interface ToggleRowProps {
   label: string;
+  desc: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
 }
 
-function ToggleRow({ label, checked, onChange }: ToggleRowProps) {
+function ToggleRow({ label, desc, checked, onChange }: ToggleRowProps) {
   return (
     <div className="toggle-row">
-      <span className="toggle-label">{label}</span>
+      <span className="toggle-text">
+        <span className="toggle-label">{label}</span>
+        <span className="toggle-desc">{desc}</span>
+      </span>
       <button
         type="button"
         role="switch"
@@ -78,6 +82,10 @@ export function PresetBar({ selection, onChange, onRecompressAll, hasItems, busy
   const updateCustom = (patch: Partial<CustomSettings>) => {
     onChange({ ...selection, custom: { ...selection.custom, ...patch } });
   };
+  const activePreset =
+    selection.presetId === 'custom'
+      ? null
+      : PRESETS.find((preset) => preset.id === selection.presetId);
 
   return (
     <section className="panel preset-panel" aria-labelledby="preset-heading">
@@ -132,6 +140,10 @@ export function PresetBar({ selection, onChange, onRecompressAll, hasItems, busy
           <span className="preset-meta">KB / MB · JPG / WebP / PNG</span>
         </button>
       </div>
+
+      <p className="preset-scenario" data-testid="preset-scenario">
+        {activePreset ? activePreset.scenario : '按指定上限与尺寸压缩'}
+      </p>
 
       {selection.presetId === 'kaobian' ? (
         <div className="preset-detail">
@@ -208,7 +220,8 @@ export function PresetBar({ selection, onChange, onRecompressAll, hasItems, busy
             >
               <option value="original">保持原尺寸</option>
               <option value="maxEdge">限制最长边</option>
-              <option value="exact">精确宽高</option>
+              <option value="maxWidth">限制最大宽度</option>
+              <option value="exact">指定宽高 (A × B)</option>
             </select>
           </label>
 
@@ -223,23 +236,58 @@ export function PresetBar({ selection, onChange, onRecompressAll, hasItems, busy
             />
           ) : null}
 
+          {selection.custom.sizeMode === 'maxWidth' ? (
+            <NumberField
+              label="最大宽度"
+              value={selection.custom.maxWidth}
+              min={16}
+              suffix="px"
+              testId="custom-max-width"
+              onChange={(maxWidth) => updateCustom({ maxWidth })}
+            />
+          ) : null}
+
           {selection.custom.sizeMode === 'exact' ? (
-            <div className="field-row">
-              <NumberField
-                label="宽"
-                value={selection.custom.width}
-                min={16}
-                suffix="px"
-                onChange={(width) => updateCustom({ width })}
-              />
-              <NumberField
-                label="高"
-                value={selection.custom.height}
-                min={16}
-                suffix="px"
-                onChange={(height) => updateCustom({ height })}
-              />
-            </div>
+            <>
+              <div className="field-row">
+                <NumberField
+                  label="宽"
+                  value={selection.custom.width}
+                  min={16}
+                  suffix="px"
+                  testId="custom-width"
+                  onChange={(width) => updateCustom({ width })}
+                />
+                <NumberField
+                  label="高"
+                  value={selection.custom.height}
+                  min={16}
+                  suffix="px"
+                  testId="custom-height"
+                  onChange={(height) => updateCustom({ height })}
+                />
+              </div>
+              <div className="segmented" role="group" aria-label="指定宽高处理方式">
+                <button
+                  type="button"
+                  className={selection.custom.exactFit === 'crop' ? 'is-active' : ''}
+                  aria-pressed={selection.custom.exactFit === 'crop'}
+                  data-testid="custom-fit-crop"
+                  onClick={() => updateCustom({ exactFit: 'crop' })}
+                >
+                  居中裁切
+                </button>
+                <button
+                  type="button"
+                  className={selection.custom.exactFit === 'fit' ? 'is-active' : ''}
+                  aria-pressed={selection.custom.exactFit === 'fit'}
+                  data-testid="custom-fit-contain"
+                  onClick={() => updateCustom({ exactFit: 'fit' })}
+                >
+                  框内等比
+                </button>
+              </div>
+            </>
           ) : null}
         </div>
       ) : null}
@@ -247,11 +295,13 @@ export function PresetBar({ selection, onChange, onRecompressAll, hasItems, busy
       <div className="toggle-group">
         <ToggleRow
           label="超限自动缩小尺寸"
+          desc="质量压到底仍超限时，按比例缩小宽高"
           checked={selection.autoScale}
           onChange={(autoScale) => onChange({ ...selection, autoScale })}
         />
         <ToggleRow
           label="清除拍摄信息 (EXIF)"
+          desc="移除拍摄地点、设备型号等相机信息"
           checked={selection.stripExif}
           onChange={(stripExif) => onChange({ ...selection, stripExif })}
         />

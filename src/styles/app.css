@@ -415,6 +415,14 @@
     padding: 0 15px 13px;
   }
 
+  .preset-scenario {
+    padding: 0 15px 11px;
+    color: var(--ink-secondary);
+    font-size: 11px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
   .segmented {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -528,6 +536,20 @@
     font-weight: 520;
   }
 
+  .toggle-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .toggle-desc {
+    color: var(--ink-secondary);
+    font-size: 10.5px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
   .switch {
     position: relative;
     flex: 0 0 auto;
@@ -628,7 +650,7 @@
 
   .button.full-width {
     width: calc(100% - 30px);
-    margin: 4px 15px 15px;
+    margin: 13px 15px;
   }
 
   .button:disabled {

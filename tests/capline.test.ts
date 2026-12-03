@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { compressImage, hasPrivacyMetadata, readImageSize } from '../src/core/capline';
 import {
   buildOutputName,
+  buildRule,
+  DEFAULT_CUSTOM,
+  DEFAULT_SELECTION,
   extensionForFormat,
   formatCompactSize,
   formatSize,
@@ -11,9 +14,11 @@ import { isWeChatBrowser } from '../src/core/wechat';
 import type {
   CaplineCodec,
   CompressRule,
+  CustomSettings,
   OutputFormat,
   RenderOptions,
   RenderSurface,
+  RuleSelection,
   SourceImage,
 } from '../src/core/types';
 
@@ -176,6 +181,58 @@ describe('体积与命名工具', () => {
     );
     expect(buildOutputName('a/b:c.jpeg', 204800, 'image/jpeg')).toBe('a_b_c_200KB.jpg');
     expect(buildOutputName('无扩展名', 3000, 'image/png')).toBe('无扩展名_3KB.png');
+  });
+});
+
+describe('默认压缩规则', () => {
+  it('默认不剥离拍摄信息，需要时再手动开启', () => {
+    expect(DEFAULT_SELECTION.stripExif).toBe(false);
+    expect(buildRule(DEFAULT_SELECTION).stripExif).toBe(false);
+  });
+});
+
+describe('自定义尺寸策略', () => {
+  const customSelection = (custom: Partial<CustomSettings>): RuleSelection => ({
+    ...DEFAULT_SELECTION,
+    presetId: 'custom',
+    custom: { ...DEFAULT_SELECTION.custom, ...custom },
+  });
+
+  it('自定义卡线默认保持原尺寸', () => {
+    expect(DEFAULT_CUSTOM.sizeMode).toBe('original');
+    expect(buildRule(customSelection({})).resize).toEqual({ mode: 'original' });
+  });
+
+  it('限制最大宽度映射为 maxWidth 并夹紧下限', () => {
+    expect(
+      buildRule(customSelection({ sizeMode: 'maxWidth', maxWidth: 1200.6 })).resize,
+    ).toEqual({ mode: 'maxWidth', maxWidth: 1201 });
+    expect(
+      buildRule(customSelection({ sizeMode: 'maxWidth', maxWidth: 0 })).resize,
+    ).toEqual({ mode: 'maxWidth', maxWidth: 16 });
+  });
+
+  it('指定宽高按 exactFit 映射为 fit 或 exact', () => {
+    expect(
+      buildRule(
+        customSelection({
+          sizeMode: 'exact',
+          exactFit: 'fit',
+          width: 1080,
+          height: 1440,
+        }),
+      ).resize,
+    ).toEqual({ mode: 'fit', width: 1080, height: 1440 });
+    expect(
+      buildRule(
+        customSelection({
+          sizeMode: 'exact',
+          exactFit: 'crop',
+          width: 1080.4,
+          height: 1440.6,
+        }),
+      ).resize,
+    ).toEqual({ mode: 'exact', width: 1080, height: 1441 });
   });
 });
 

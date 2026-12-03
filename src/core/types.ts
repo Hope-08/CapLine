@@ -110,10 +110,13 @@ export interface CustomSettings {
   amount: number;
   unit: 'KB' | 'MB';
   format: OutputFormat;
-  sizeMode: 'original' | 'maxEdge' | 'exact';
+  sizeMode: 'original' | 'maxEdge' | 'maxWidth' | 'exact';
   maxEdge: number;
+  maxWidth: number;
   width: number;
   height: number;
+  /** 指定宽高时的处理方式：居中裁切或等比放入框内。 */
+  exactFit: 'crop' | 'fit';
 }
 
 export interface RuleSelection {
