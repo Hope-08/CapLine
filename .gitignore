@@ -1,0 +1,13 @@
+node_modules
+dist
+dist-ssr
+*.local
+.DS_Store
+.vite
+.codegraph/
+coverage
+test-results
+playwright-report
+__pycache__/
+*.pyc
+LAUNCH_PLAN.md
